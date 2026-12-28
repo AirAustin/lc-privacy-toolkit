@@ -1,0 +1,41 @@
+# Build products
+/build/
+/dist/
+/.release/
+**/.theos/
+**/packages/
+DerivedData/
+*.o
+*.dSYM/
+*.dylib
+*.ipa
+*.deb
+*.zip
+
+# Local configuration, diagnostics and signing material
+config.json
+PrivacyDiag_Report*
+PrivacyDiagnostic_Baseline*
+PTCookies_*.plist
+*.ips
+*.crash
+*.log
+.env
+.env.*
+*.p8
+*.p12
+*.pem
+*.key
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.entitlements.local
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+xcuserdata/
+*.xcuserstate
+.idea/
+.vscode/
+__pycache__/

@@ -1,0 +1,8 @@
+Package: com.privacytoolkit.livecontainer
+Name: PrivacyToolkit (LiveContainer)
+Version: 2.0.0
+Architecture: iphoneos-arm64
+Description: Rozbudowany pakiet ochrony prywatnosci, anty-fingerprintingu i izolacji danych dla LiveContainer (iOS, bez jailbreaka).
+Maintainer: PrivacyToolkit
+Author: PrivacyToolkit
+Section: Tweaks

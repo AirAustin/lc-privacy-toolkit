@@ -1,0 +1,59 @@
+name: Build iOS ARM64 (LiveContainer Tweak & Diagnostic IPA)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm64:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show Xcode & iOS SDK Version
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Check generated profiles and Objective-C hooks
+        run: |
+          clang -Wall -Werror -ITweak/Sources tests/profile_catalog.c -o "$RUNNER_TEMP/catalog"
+          "$RUNNER_TEMP/catalog"
+          clang -fobjc-arc -framework Foundation -ITweak/Sources tests/profile_config.m Tweak/Sources/PTConfig.m Tweak/Sources/PTHookEngineObjC.m -o "$RUNNER_TEMP/check-config"
+          LC_HOME_PATH="$(mktemp -d)" "$RUNNER_TEMP/check-config"
+
+      - name: Build PrivacyToolkit.dylib & PrivacyDiagnostic.ipa (ARM64)
+        run: bash scripts/build_all.sh
+
+      - name: Verify ARM64 Mach-O Architecture & Dependencies
+        run: |
+          unzip -tq dist/PrivacyDiagnostic.ipa
+          unzip -q dist/PrivacyDiagnostic.ipa -d "$RUNNER_TEMP/diagnostic"
+          app="$RUNNER_TEMP/diagnostic/Payload/PrivacyDiagnostic.app"
+          plutil -lint "$app/Info.plist"
+          test -s "$app/AppIcon60x60@3x.png"
+          lipo dist/PrivacyToolkit.dylib -verify_arch arm64
+          lipo "$app/PrivacyDiagnostic" -verify_arch arm64
+          otool -L dist/PrivacyToolkit.dylib
+          cd dist
+          shasum -a 256 PrivacyToolkit.dylib PrivacyDiagnostic.ipa > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+
+      - name: Upload Compiled ARM64 Artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LiveContainer-PrivacyToolkit-ARM64
+          if-no-files-found: error
+          path: |
+            dist/PrivacyToolkit.dylib
+            dist/PrivacyDiagnostic.ipa
+            dist/SHA256SUMS

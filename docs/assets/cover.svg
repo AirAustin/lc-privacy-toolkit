@@ -1,0 +1,64 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title description">
+  <title id="title">Privacy Toolkit for LiveContainer</title>
+  <desc id="description">Three separate profile layers. The top card displays a mint fingerprint.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".35">
+      <stop stop-color="#090e18"/><stop offset="1" stop-color="#102637"/>
+    </linearGradient>
+    <radialGradient id="aura">
+      <stop stop-color="#38ffc4" stop-opacity=".16"/><stop offset="1" stop-color="#38ffc4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x2=".9" y2=".7">
+      <stop stop-color="#235966"/><stop offset=".48" stop-color="#133747"/><stop offset="1" stop-color="#0d1d2c"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="0" x2=".9" y2=".5">
+      <stop stop-color="#d5fff3"/><stop offset=".55" stop-color="#60f4cc"/><stop offset="1" stop-color="#349ea4"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#6ba6c7" opacity=".24"/>
+    </pattern>
+    <path id="layer" d="M-199 -6 -37 -90 Q0 -106 37 -90 L199 -6 Q228 9 199 24 L37 108 Q0 125 -37 108 L-199 24 Q-228 9 -199 -6Z"/>
+    <path id="front" d="M-213 10 Q-212 17 -199 24 L-37 108 Q0 125 37 108 L199 24 Q212 17 213 10"/>
+    <clipPath id="frame"><rect width="1200" height="360" rx="26"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="360" fill="url(#bg)"/>
+    <rect x="540" width="660" height="360" fill="url(#grid)"/>
+    <ellipse cx="898" cy="160" rx="350" ry="280" fill="url(#aura)"/>
+    <g fill="none" stroke="#709ab6" stroke-dasharray="4 7" opacity=".45">
+      <path d="M510 358 1220 -10M690 -32 1230 248M440 70 1060 392M630 465 1270 133"/>
+    </g>
+    <g transform="translate(902 124)" stroke-linejoin="round">
+      <g transform="translate(0 96)">
+        <use xlink:href="#layer" fill="#1e2544" stroke="#917cfd" stroke-width="2"/>
+        <use xlink:href="#front" fill="none" stroke="#8e82fc" stroke-width="4"/>
+      </g>
+      <g transform="translate(0 48)">
+        <use xlink:href="#layer" fill="#153354" stroke="#69adff" stroke-width="2"/>
+        <use xlink:href="#front" fill="none" stroke="#66b8ff" stroke-width="4"/>
+      </g>
+      <use xlink:href="#layer" fill="url(#glass)" stroke="url(#mint)" stroke-width="2"/>
+      <use xlink:href="#front" fill="none" stroke="#65f1c9" stroke-width="4"/>
+      <use xlink:href="#layer" transform="translate(0 1) scale(.9)" fill="none" stroke="#59e9cd" stroke-width="1" opacity=".4"/>
+      <g transform="translate(0 9) scale(1.48 .79) rotate(32)" stroke="url(#mint)" fill="none" stroke-linecap="round" stroke-width="3.3">
+        <path d="M-17 55Q-1 35 0 0 M-25 53Q-8 29 -8 0C-8 -13 8 -13 8 0Q8 30 -9 58"/>
+        <path d="M-31 48Q-16 30 -16 0C-16 -23 16 -23 16 0Q16 32 -1 61"/>
+        <path d="M-39 44Q-24 23 -24 0C-24 -35 24 -35 24 0Q24 35 10 60" stroke-dasharray="91 8 78"/>
+        <path d="M-46 39Q-32 19 -32 0C-32 -46 32 -46 32 0Q32 37 21 55" stroke-dasharray="55 8 75 9 70"/>
+        <path d="M-51 32Q-40 15 -40 0C-40 -57 40 -57 40 0Q40 30 32 49" stroke-dasharray="24 9 130 9 56"/>
+        <path d="M-56 24Q-48 12 -48 0C-48 -68 48 -68 48 0Q48 25 43 40" stroke-dasharray="89 10 64 6 80"/>
+        <path d="M-56 0C-56 -79 56 -79 56 0Q56 16 54 25" stroke-dasharray="65 9 146"/>
+        <path d="M-60 -22C-41 -82 48 -76 63 -11" opacity=".65"/>
+      </g>
+      <g fill="#9affdf"><circle cx="-165" cy="9" r="3"/><circle cx="165" cy="9" r="3"/></g>
+    </g>
+    <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif">
+      <path d="M68 69 84 63 100 69V82Q99 96 84 103Q69 96 68 82Z" fill="#64f4c8"/>
+      <path d="M72 82H79L83 74L88 91L91 82H96" fill="none" stroke="#0a1823" stroke-width="3" stroke-linejoin="round"/>
+      <text x="118" y="91" fill="#75f5d0" font-weight="700" font-size="21" letter-spacing="3">LIVECONTAINER</text>
+      <text x="62" y="187" font-size="78" fill="#f3f8ff" font-weight="700" letter-spacing="-3">Privacy Toolkit</text>
+      <text x="68" y="238" font-size="26" fill="#bdcde0">iPhone profiles and data isolation tests</text>
+      <text x="68" y="302" font-family="ui-monospace, Consolas, monospace" font-size="18" fill="#78eacd" letter-spacing="1.5">iOS 15+   /   ARM64   /   EN / PL</text>
+    </g>
+  </g>
+</svg>
