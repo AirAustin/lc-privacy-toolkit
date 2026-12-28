@@ -1,7 +1,7 @@
 ![Privacy Toolkit for LiveContainer • iOS 15+ • ARM64 • EN/PL](docs/assets/cover.svg)
 
 # ⚠️‼️ DISCLAIMER: THIS PROJECT HAS BEEN FULLY DEVELOPED WITH THE USE OF AI ⚠️‼️
-**The whole project was made using Astra/Carbon. I am only responsible for prividing idea and testing, while chat was responsible for building. I cannot claim I understand or have manually reviewed the code. Bugs and issues are expected. Use at your own risk and please use the toolkit responsibly.**
+**The whole project was made using Astra/Carbon. I am only responsible for prividing the idea and testing, while chat was responsible for building. I cannot claim I understand or have manually reviewed the code. Bugs and issues are expected. Use at your own risk and please use the toolkit responsibly.**
 
 # Privacy Toolkit for LiveContainer
 
