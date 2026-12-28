@@ -1,9 +1,9 @@
 ![Privacy Toolkit for LiveContainer • iOS 15+ • ARM64 • EN/PL](docs/assets/cover.svg)
 
 # ⚠️‼️ DISCLAIMER: THIS PROJECT HAS BEEN FULLY DEVELOPED WITH THE USE OF AI ⚠️‼️
-**The whole project was made using Astra/Carbon. I am only responsible for prividing the idea and testing, while chat was responsible for building. I cannot claim I understand or have manually reviewed the code. Bugs and issues are expected. Use at your own risk and please use the toolkit responsibly.**
+**The whole project was made using Astra/Carbon. I am only responsible for providing the idea and testing, while chat was responsible for building. I cannot claim I understand or have manually reviewed the code. Bugs and issues are expected. Use at your own risk and please use the toolkit responsibly.**
 
-# Privacy Toolkit for LiveContainer
+# Privacy Toolkit v3.1 for LiveContainer
 
 **Privacy Toolkit** assigns a coherent, persistent iPhone hardware and software profile to an app container in LiveContainer without a jailbreak. **PrivacyDiag 3.0** audits real iOS system APIs, verifies screen and view geometry, detects cross-layer inconsistencies, and tests data isolation between separate containers.
 
@@ -12,13 +12,13 @@
 | Component | Purpose | Artifact |
 | --- | --- | --- |
 | [Privacy Toolkit](Tweak/) | In-process privacy, anti-fingerprinting, and storage isolation tweak with a native mint-navy control panel | `PrivacyToolkit.dylib` |
-| [PrivacyDiag 3.0](DiagnosticApp/) | Standalone read-only diagnostic app with automated API consistency checks, screen geometry analysis, Before/After diffs, Container A/B isolation verdicts, and v3 Markdown/JSON reports | `PrivacyDiagnostic.ipa` |
+| [PrivacyDiag 3.0](DiagnosticApp/) | Standalone diagnostic app with automated API consistency checks, screen geometry analysis, Before/After diffs, Container A/B isolation verdicts, and v3 Markdown/JSON reports | `PrivacyDiagnostic.ipa` |
 
 Both components operate independently and target **ARM64 on iOS 15.0+**. Actual behavior depends on the host iOS version, guest application architecture, and LiveContainer configuration.
 
 ## Installation
 
-1. Download the **LiveContainer-PrivacyToolkit-ARM64** artifact from a successful run in the **Actions** tab, or [build the project locally](#building). Extract the archive and transfer the files to your iPhone.
+1. Download **Privacy Toolkit v3.1** from [GitHub Releases](https://github.com/AirAustin/lc-privacy-toolkit/releases), download the **LiveContainer-PrivacyToolkit-ARM64** artifact from a successful run in the **Actions** tab, or [build the project locally](#building). Extract the archive and transfer the files to your iPhone.
 2. In LiveContainer, import `PrivacyToolkit.dylib` into the **Tweaks** folder assigned to your target app and make sure tweak injection is enabled for that app. When upgrading from an older build, keep only a single copy of `PrivacyToolkit.dylib` in the active tweaks folder.
 3. Launch the guest app and tap the floating **PT** button to open the settings panel (the interface defaults to **English** and can be switched between **English** and **Polish** per container under **Interface Language**). You can also open the panel with a three-finger double tap or by shaking the device when those gestures are enabled.
 4. Optionally install `PrivacyDiagnostic.ipa` in LiveContainer via **Apps → +** (the interface also defaults to **English** and can be switched between **English** and **Polish** per container via the globe button in the navigation bar). Upon launch, the **Audit** tab automatically evaluates cross-API consistency and screen geometry. To compare readings before and after enabling the tweak, run PrivacyDiag once without PT, save a baseline snapshot, enable PT for the same container, relaunch, and open the **Before / After** tab.
@@ -58,7 +58,7 @@ PT stores per-container configuration at `<container>/Library/Application Suppor
 
 ## PrivacyDiag 3.0
 
-`PrivacyDiagnostic.ipa` is a strictly read-only diagnostic companion (it never hooks or modifies system parameters, writing canary tokens only into its own app stores when explicitly triggered during an isolation test). Version **3.0** introduces a dark mint-navy interface aligned with the tweak panel and four dedicated workspaces:
+`PrivacyDiagnostic.ipa` is a diagnostic companion (it never hooks or modifies system parameters, writing canary tokens only into its own app stores when explicitly triggered during an isolation test). Version **3.0** introduces a dark mint-navy interface aligned with the tweak panel and four dedicated workspaces:
 
 - **Audit** — Automatically cross-checks over 130 real API probes across C/POSIX (`sysctlbyname`, `sysctl`, `uname`, `statfs`, `stat`, `clock_gettime`, `localtime_r`, `getenv`, `getifaddrs`), Mach (`host_info`), CoreFoundation, Objective-C/UIKit, and `WKWebView` JavaScript. Flags hard API contradictions, hardware specification mismatches, and LiveContainer/dyld/VPN environment exposure.
 - **Screen & View Geometry Diagnostics** — Built into the Audit view and v3 reports; compares `UIScreen.bounds`, `UIScreen.nativeBounds`, `scale` / `nativeScale` (including `2.88x` iPhone mini downsampling), `UIScreen.fixedCoordinateSpace`, `UIWindowScene.coordinateSpace.bounds`, `statusBarFrame`, `UIWindow.bounds` vs `UIWindow.frame` centering offsets, `safeAreaInsets` (Home Button vs Notch vs Dynamic Island), `UIViewController` view dimensions, and `WKWebView` viewport metrics (`screen.width×height`, `window.innerWidth×innerHeight`, `devicePixelRatio`).
