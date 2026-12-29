@@ -99,6 +99,11 @@ int main(void) {
         manual.uiLanguage = PTUILanguagePolish;
         [manual resetToDefaults];
         assert(manual.spoofLogicalScreenBounds && manual.uiLanguage == PTUILanguageEnglish);
+        [manual applyNaturalStealthPreset];
+        assert(manual.isNaturalStealthPresetActive && manual.tweakEnabled && manual.enableStealthMode);
+        assert(!manual.showFloatingButton && !manual.spoofDeviceModel && !manual.spoofIOSVersion && !manual.injectWebKitJSSpoofer);
+        [manual resetToDefaults];
+        assert(!manual.isNaturalStealthPresetActive);
         for (unsigned i = 0; i < PT_COUNT(ptDevices); ++i) {
             const PTDevice *d = &ptDevices[i];
             [manual selectSIMProfile:@"play" use5G:YES];

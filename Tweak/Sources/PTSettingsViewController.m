@@ -5,6 +5,7 @@
 #import "PTProfileCatalog.h"
 #import "PTHookEngine.h"
 #import "PTIsolationManager.h"
+#import "PTUIWindow.h"
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -307,14 +308,9 @@ static void pt_present_options(UIViewController *owner, UIAlertController *optio
 
 - (void)closeTapped {
     [[PTConfig sharedConfig] saveToContainerDisk:nil];
-    UIWindow *overlayWin = self.view.window;
     __weak UIWindow *previous = self.previousKeyWindow;
     [self dismissViewControllerAnimated:YES completion:^{
-        // Nie przejmuj fokusu od nowego okna logowania lub innego kontrolera systemowego.
-        UIWindowScene *scene = overlayWin.windowScene;
-        UIWindow *window = previous;
-        if (scene && window && window != overlayWin && !window.hidden && window.windowScene == scene &&
-            (!scene.keyWindow || scene.keyWindow == overlayWin)) [window makeKeyWindow];
+        [[PTUIController sharedController] handleSettingsDidDismissWithPreviousKeyWindow:previous];
     }];
 }
 
@@ -398,6 +394,19 @@ static void pt_present_options(UIViewController *owner, UIAlertController *optio
                                             handler:^(UIAlertAction *a) {
         (void)a;
         [self previewNewProfile];
+    }]];
+
+    [sheet addAction:[UIAlertAction actionWithTitle:PTL(@"Natural Stealth (Real Device)", @"Natural Stealth (Prawdziwe urządzenie)")
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *a) {
+        (void)a;
+        PTConfig *cfg = [PTConfig sharedConfig];
+        [cfg applyNaturalStealthPreset];
+        [cfg saveToContainerDisk:nil];
+        [self reloadAllLocalizedUI];
+        [self showToastAlert:PTL(@"Natural Stealth Enabled", @"Włączono Natural Stealth")
+                     message:PTL(@"Hardware/OS spoofing is off so every API matches your real iPhone. LiveContainer stealth hooks stay active and the floating PT window detaches when closed (use 3-finger double tap or shake to reopen).",
+                                 @"Spoofing sprzętu/iOS został wyłączony — wszystkie API zwracają prawdziwe wartości urządzenia. Ukrywanie LiveContainer jest aktywne, a okno PT odłącza się po zamknięciu (otwórz dwuklikiem 3 palcami lub potrząśnięciem).")];
     }]];
 
     [sheet addAction:[UIAlertAction actionWithTitle:PTL(@"Choose Model, iOS & Storage", @"Wybierz model, iOS i pamięć")
@@ -1160,7 +1169,7 @@ static PTSettingRow *pt_make_row(NSString *title,
                     ^BOOL(PTConfig *c){ return c.blockWiFiSSIDAccess; }, ^(PTConfig *c, BOOL v){ c.blockWiFiSSIDAccess = v; }, nil),
 
         pt_make_row(PTL(@"Stealth Mode (Hide LC & dylibs)", @"Stealth Mode (Ukryj LC i dyliby)"), PTRowKindToggleOnly, ^NSString *(PTConfig *c){
-            return PTLCfg(c, @"Hides LC_HOME_PATH, DYLD_INSERT_LIBRARIES, and injected dyld images", @"Ukrywa LC_HOME_PATH, DYLD_INSERT_LIBRARIES oraz obrazy dyld");
+            return PTLCfg(c, @"Filters dyld images, LC/DYLD env vars, P_TRACED/ptrace, and embedded.mobileprovision", @"Filtruje obrazy dyld, zmienne LC/DYLD, P_TRACED/ptrace i embedded.mobileprovision");
         }, ^BOOL(PTConfig *c){ return c.enableStealthMode; }, ^(PTConfig *c, BOOL v){ c.enableStealthMode = v; }, nil),
 
         pt_make_row(PTL(@"Block DeviceCheck & AppAttest", @"Blokuj DeviceCheck i AppAttest"), PTRowKindToggleOnly, ^NSString *(PTConfig *c){

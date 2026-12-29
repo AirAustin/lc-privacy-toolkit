@@ -384,6 +384,70 @@ static NSTimeInterval pt_raw_monotonic_seconds(void) {
     _pasteboardMode = PTPasteboardModeContainerIsolated;
 }
 
+- (void)applyNaturalStealthPreset {
+    _tweakEnabled = YES;
+    _enableStealthMode = YES;
+    _showFloatingButton = NO;
+    _enableShakeTrigger = YES;
+    _enableThreeFingerTapTrigger = YES;
+
+    // Prawdziwe parametry sprzętu, systemu, ekranu, sensorów i regionu — zero rozbieżności między API
+    _spoofDeviceModel = NO;
+    _spoofMetalGPU = NO;
+    _spoofIOSVersion = NO;
+    _spoofBuildNumber = NO;
+    _spoofDeviceName = NO;
+    _spoofDiskTotal = NO;
+    _spoofDiskFree = NO;
+    _spoofRAM = NO;
+    _spoofCPUCores = NO;
+    _spoofSensors = NO;
+    _blockMotionSensorDataUpdates = NO;
+    _spoofUptime = NO;
+    _hookClockGettimeUptime = NO;
+    _spoofFileTimestamps = NO;
+    _spoofThermalState = NO;
+    _spoofBatteryLevel = NO;
+    _spoofBatteryState = NO;
+    _spoofScreenResolution = NO;
+    _spoofLogicalScreenBounds = NO;
+    _spoofRefreshRate = NO;
+    _spoofAccessibility = NO;
+    _spoofDarkMode = NO;
+    _spoofPreferredLanguages = NO;
+    _spoofRegion = NO;
+    _spoofLocale = NO;
+    _spoofTimeZone = NO;
+    _spoof24HourFormat = NO;
+    _spoofCalendar = NO;
+    _spoofMeasurementSystem = NO;
+    _spoofActiveKeyboards = NO;
+    _spoofCurrentKeyboardLanguage = NO;
+    _spoofIDFV = NO;
+    _spoofIDFA = NO;
+    _spoofFirebaseID = NO;
+    _spoofCoreTelephony = NO;
+    _hideVPNAndProxyInterfaces = NO;
+    _spoofLocalLANIP = NO;
+    _blockWiFiSSIDAccess = NO;
+    _spoofBrightnessAndAudio = NO;
+    _blockDeviceCheckAndAppAttest = NO;
+    _injectWebKitJSSpoofer = NO;
+}
+
+- (BOOL)isNaturalStealthPresetActive {
+    return (_tweakEnabled &&
+            _enableStealthMode &&
+            !_spoofDeviceModel &&
+            !_spoofMetalGPU &&
+            !_spoofIOSVersion &&
+            !_spoofBuildNumber &&
+            !_spoofScreenResolution &&
+            !_spoofRAM &&
+            !_spoofCPUCores &&
+            !_injectWebKitJSSpoofer);
+}
+
 + (NSArray<NSDictionary<NSString *, NSString *> *> *)availableHardwarePresets {
     NSMutableArray *result = [NSMutableArray array];
     for (unsigned i = 0; i < PT_COUNT(ptDevices); ++i) {
@@ -473,6 +537,13 @@ static NSTimeInterval pt_raw_monotonic_seconds(void) {
 }
 
 - (NSString *)profileSummary {
+    if ([self isNaturalStealthPresetActive]) {
+        return PTLCfg(self,
+                      @"Natural Stealth · Real Device Hardware & OS
+LC dyld/env/P_TRACED/mobileprovision hidden",
+                      @"Natural Stealth · Prawdziwy sprzęt i iOS
+Ukryte LC dyld/env/P_TRACED/mobileprovision");
+    }
     const PTDevice *d = pt_device_for_machine(_deviceMachine.UTF8String);
     return [NSString stringWithFormat:@"%@ · iOS %@ (%@) · %llu GB\n%.0f × %.0f px · %ld Hz · %@ · %@",
             d ? @(d->title) : _deviceMachine, _iosVersion, _iosBuildNumber, _diskTotalBytes / 1000000000ULL,

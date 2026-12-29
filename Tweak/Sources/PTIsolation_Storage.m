@@ -1,10 +1,12 @@
 #import "PTIsolationManager.h"
 #import "PTConfig.h"
 #import "PTHookEngine.h"
+#import "PTHooks.h"
 
 #import <CoreFoundation/CoreFoundation.h>
 #import <Security/Security.h>
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -385,6 +387,11 @@ static int hook_open(const char *path, int oflag, ...) {
     const char *targetPath = path;
     char rewritten[PATH_MAX];
     if (path && PTEnterHookGuard()) {
+        if (PTShouldHideMobileProvisionPath(path)) {
+            PTLeaveHookGuard();
+            errno = ENOENT;
+            return -1;
+        }
         if (pt_rewrite_host_sandbox_path(path, rewritten, sizeof(rewritten)) != nil) {
             targetPath = rewritten;
         }
@@ -397,11 +404,47 @@ static int hook_open(const char *path, int oflag, ...) {
     return orig_open(targetPath, oflag);
 }
 
+static int (*orig_openat)(int, const char *, int, ...) = NULL;
+static int hook_openat(int fd, const char *path, int oflag, ...) {
+    mode_t mode = 0;
+    bool hasMode = ((oflag & O_CREAT) != 0);
+    if (hasMode) {
+        va_list ap;
+        va_start(ap, oflag);
+        mode = (mode_t)va_arg(ap, int);
+        va_end(ap);
+    }
+
+    const char *targetPath = path;
+    char rewritten[PATH_MAX];
+    if (path && PTEnterHookGuard()) {
+        if (PTShouldHideMobileProvisionPath(path)) {
+            PTLeaveHookGuard();
+            errno = ENOENT;
+            return -1;
+        }
+        if (path[0] == '/' && pt_rewrite_host_sandbox_path(path, rewritten, sizeof(rewritten)) != nil) {
+            targetPath = rewritten;
+        }
+        PTLeaveHookGuard();
+    }
+
+    if (hasMode) {
+        return orig_openat(fd, targetPath, oflag, mode);
+    }
+    return orig_openat(fd, targetPath, oflag);
+}
+
 static FILE *(*orig_fopen)(const char *, const char *) = NULL;
 static FILE *hook_fopen(const char *path, const char *mode) {
     const char *targetPath = path;
     char rewritten[PATH_MAX];
     if (path && PTEnterHookGuard()) {
+        if (PTShouldHideMobileProvisionPath(path)) {
+            PTLeaveHookGuard();
+            errno = ENOENT;
+            return NULL;
+        }
         if (pt_rewrite_host_sandbox_path(path, rewritten, sizeof(rewritten)) != nil) {
             targetPath = rewritten;
         }
@@ -415,12 +458,139 @@ static int hook_access(const char *path, int amode) {
     const char *targetPath = path;
     char rewritten[PATH_MAX];
     if (path && PTEnterHookGuard()) {
+        if (PTShouldHideMobileProvisionPath(path)) {
+            PTLeaveHookGuard();
+            errno = ENOENT;
+            return -1;
+        }
         if (pt_rewrite_host_sandbox_path(path, rewritten, sizeof(rewritten)) != nil) {
             targetPath = rewritten;
         }
         PTLeaveHookGuard();
     }
     return orig_access(targetPath, amode);
+}
+
+static int (*orig_faccessat)(int, const char *, int, int) = NULL;
+static int hook_faccessat(int fd, const char *path, int amode, int flag) {
+    const char *targetPath = path;
+    char rewritten[PATH_MAX];
+    if (path && PTEnterHookGuard()) {
+        if (PTShouldHideMobileProvisionPath(path)) {
+            PTLeaveHookGuard();
+            errno = ENOENT;
+            return -1;
+        }
+        if (path[0] == '/' && pt_rewrite_host_sandbox_path(path, rewritten, sizeof(rewritten)) != nil) {
+            targetPath = rewritten;
+        }
+        PTLeaveHookGuard();
+    }
+    return orig_faccessat(fd, targetPath, amode, flag);
+}
+
+// Ukrywanie embedded.mobileprovision przed NSFileManager i NSBundle
+static BOOL pt_is_mobileprovision_resource(NSString *name, NSString *ext) {
+    if (!name || name.length == 0) return NO;
+    if ([name caseInsensitiveCompare:@"embedded"] == NSOrderedSame &&
+        ext && [ext caseInsensitiveCompare:@"mobileprovision"] == NSOrderedSame) {
+        return YES;
+    }
+    if ([name caseInsensitiveCompare:@"embedded.mobileprovision"] == NSOrderedSame &&
+        (!ext || ext.length == 0)) {
+        return YES;
+    }
+    return NO;
+}
+
+static IMP orig_NSFM_fileExistsAtPath = NULL;
+static BOOL hook_NSFM_fileExistsAtPath(id self, SEL _cmd, NSString *path) {
+    if (PTShouldHideMobileProvisionNSString(path)) return NO;
+    return ((BOOL (*)(id, SEL, NSString *))orig_NSFM_fileExistsAtPath)(self, _cmd, path);
+}
+
+static IMP orig_NSFM_fileExistsAtPathIsDir = NULL;
+static BOOL hook_NSFM_fileExistsAtPathIsDir(id self, SEL _cmd, NSString *path, BOOL *isDirectory) {
+    if (PTShouldHideMobileProvisionNSString(path)) return NO;
+    return ((BOOL (*)(id, SEL, NSString *, BOOL *))orig_NSFM_fileExistsAtPathIsDir)(self, _cmd, path, isDirectory);
+}
+
+static IMP orig_NSFM_contentsOfDirPath = NULL;
+static NSArray<NSString *> *hook_NSFM_contentsOfDirPath(id self, SEL _cmd, NSString *path, NSError **error) {
+    NSArray<NSString *> *items = ((NSArray<NSString *> *(*)(id, SEL, NSString *, NSError **))orig_NSFM_contentsOfDirPath)(self, _cmd, path, error);
+    if (!items.count) return items;
+    PTConfig *cfg = [PTConfig sharedConfig];
+    if (!cfg.tweakEnabled || !cfg.enableStealthMode) return items;
+
+    NSMutableArray<NSString *> *filtered = nil;
+    for (NSUInteger i = 0; i < items.count; i++) {
+        NSString *item = items[i];
+        if ([item caseInsensitiveCompare:@"embedded.mobileprovision"] == NSOrderedSame) {
+            if (!filtered) {
+                filtered = [[items subarrayWithRange:NSMakeRange(0, i)] mutableCopy];
+            }
+            continue;
+        }
+        if (filtered) [filtered addObject:item];
+    }
+    return filtered ? [filtered copy] : items;
+}
+
+static IMP orig_NSFM_contentsOfDirURL = NULL;
+static NSArray<NSURL *> *hook_NSFM_contentsOfDirURL(id self, SEL _cmd, NSURL *url, NSArray<NSURLResourceKey> *keys, NSDirectoryEnumerationOptions mask, NSError **error) {
+    NSArray<NSURL *> *items = ((NSArray<NSURL *> *(*)(id, SEL, NSURL *, NSArray<NSURLResourceKey> *, NSDirectoryEnumerationOptions, NSError **))orig_NSFM_contentsOfDirURL)(self, _cmd, url, keys, mask, error);
+    if (!items.count) return items;
+    PTConfig *cfg = [PTConfig sharedConfig];
+    if (!cfg.tweakEnabled || !cfg.enableStealthMode) return items;
+
+    NSMutableArray<NSURL *> *filtered = nil;
+    for (NSUInteger i = 0; i < items.count; i++) {
+        NSURL *item = items[i];
+        if ([item.lastPathComponent caseInsensitiveCompare:@"embedded.mobileprovision"] == NSOrderedSame) {
+            if (!filtered) {
+                filtered = [[items subarrayWithRange:NSMakeRange(0, i)] mutableCopy];
+            }
+            continue;
+        }
+        if (filtered) [filtered addObject:item];
+    }
+    return filtered ? [filtered copy] : items;
+}
+
+static IMP orig_NSBundle_pathForResourceOfType = NULL;
+static NSString *hook_NSBundle_pathForResourceOfType(id self, SEL _cmd, NSString *name, NSString *ext) {
+    if (pt_is_mobileprovision_resource(name, ext)) {
+        PTConfig *cfg = [PTConfig sharedConfig];
+        if (cfg.tweakEnabled && cfg.enableStealthMode) return nil;
+    }
+    return ((NSString *(*)(id, SEL, NSString *, NSString *))orig_NSBundle_pathForResourceOfType)(self, _cmd, name, ext);
+}
+
+static IMP orig_NSBundle_pathForResourceOfTypeInDir = NULL;
+static NSString *hook_NSBundle_pathForResourceOfTypeInDir(id self, SEL _cmd, NSString *name, NSString *ext, NSString *subpath) {
+    if (pt_is_mobileprovision_resource(name, ext)) {
+        PTConfig *cfg = [PTConfig sharedConfig];
+        if (cfg.tweakEnabled && cfg.enableStealthMode) return nil;
+    }
+    return ((NSString *(*)(id, SEL, NSString *, NSString *, NSString *))orig_NSBundle_pathForResourceOfTypeInDir)(self, _cmd, name, ext, subpath);
+}
+
+static IMP orig_NSBundle_URLForResourceWithExt = NULL;
+static NSURL *hook_NSBundle_URLForResourceWithExt(id self, SEL _cmd, NSString *name, NSString *ext) {
+    if (pt_is_mobileprovision_resource(name, ext)) {
+        PTConfig *cfg = [PTConfig sharedConfig];
+        if (cfg.tweakEnabled && cfg.enableStealthMode) return nil;
+    }
+    return ((NSURL *(*)(id, SEL, NSString *, NSString *))orig_NSBundle_URLForResourceWithExt)(self, _cmd, name, ext);
+}
+
+static IMP orig_NSBundle_URLForResourceWithExtSubdir = NULL;
+static NSURL *hook_NSBundle_URLForResourceWithExtSubdir(id self, SEL _cmd, NSString *name, NSString *ext, NSString *subpath) {
+    if (pt_is_mobileprovision_resource(name, ext)) {
+        PTConfig *cfg = [PTConfig sharedConfig];
+        if (cfg.tweakEnabled && cfg.enableStealthMode) return nil;
+    }
+    return ((NSURL *(*)(id, SEL, NSString *, NSString *, NSString *))orig_NSBundle_URLForResourceWithExtSubdir)(self, _cmd, name, ext, subpath);
 }
 
 static int (*orig_mkdir)(const char *, mode_t) = NULL;
@@ -483,8 +653,23 @@ void PTInstallStorageIsolationHooks(void) {
     PTRebindSymbol("NSTemporaryDirectory", (void *)&NSTemporaryDirectory, (void *)&hook_NSTemporaryDirectory, (void **)&orig_NSTemporaryDirectory);
     PTHookInstanceMethod([NSFileManager class], @selector(temporaryDirectory), (IMP)hook_NSFM_temporaryDirectory, &orig_NSFM_temporaryDirectory);
     PTRebindSymbol("open", (void *)&open, (void *)&hook_open, (void **)&orig_open);
+    PTRebindSymbol("openat", (void *)&openat, (void *)&hook_openat, (void **)&orig_openat);
     PTRebindSymbol("fopen", (void *)&fopen, (void *)&hook_fopen, (void **)&orig_fopen);
     PTRebindSymbol("access", (void *)&access, (void *)&hook_access, (void **)&orig_access);
+    PTRebindSymbol("faccessat", (void *)&faccessat, (void *)&hook_faccessat, (void **)&orig_faccessat);
     PTRebindSymbol("mkdir", (void *)&mkdir, (void *)&hook_mkdir, (void **)&orig_mkdir);
     PTRebindSymbol("opendir", (void *)&opendir, (void *)&hook_opendir, (void **)&orig_opendir);
+
+    // Ukrywanie embedded.mobileprovision w Foundation
+    Class nsfmCls = [NSFileManager class];
+    PTHookInstanceMethod(nsfmCls, @selector(fileExistsAtPath:), (IMP)hook_NSFM_fileExistsAtPath, &orig_NSFM_fileExistsAtPath);
+    PTHookInstanceMethod(nsfmCls, @selector(fileExistsAtPath:isDirectory:), (IMP)hook_NSFM_fileExistsAtPathIsDir, &orig_NSFM_fileExistsAtPathIsDir);
+    PTHookInstanceMethod(nsfmCls, @selector(contentsOfDirectoryAtPath:error:), (IMP)hook_NSFM_contentsOfDirPath, &orig_NSFM_contentsOfDirPath);
+    PTHookInstanceMethod(nsfmCls, @selector(contentsOfDirectoryAtURL:includingPropertiesForKeys:options:error:), (IMP)hook_NSFM_contentsOfDirURL, &orig_NSFM_contentsOfDirURL);
+
+    Class bundleCls = [NSBundle class];
+    PTHookInstanceMethod(bundleCls, @selector(pathForResource:ofType:), (IMP)hook_NSBundle_pathForResourceOfType, &orig_NSBundle_pathForResourceOfType);
+    PTHookInstanceMethod(bundleCls, @selector(pathForResource:ofType:inDirectory:), (IMP)hook_NSBundle_pathForResourceOfTypeInDir, &orig_NSBundle_pathForResourceOfTypeInDir);
+    PTHookInstanceMethod(bundleCls, @selector(URLForResource:withExtension:), (IMP)hook_NSBundle_URLForResourceWithExt, &orig_NSBundle_URLForResourceWithExt);
+    PTHookInstanceMethod(bundleCls, @selector(URLForResource:withExtension:subdirectory:), (IMP)hook_NSBundle_URLForResourceWithExtSubdir, &orig_NSBundle_URLForResourceWithExtSubdir);
 }

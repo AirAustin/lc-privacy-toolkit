@@ -19,6 +19,10 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifndef P_TRACED
+#define P_TRACED 0x00000800
+#endif
+
 // ============================================================================
 // POMOCNICZE ZAPISYWANIE BUFORÓW SYSCTL (zgodne z kontraktem jądra XNU)
 // ============================================================================
@@ -254,6 +258,20 @@ static int hook_sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp, vo
     }
 
     int ret = orig_sysctl(name, namelen, oldp, oldlenp, newp, newlen);
+    if (ret == 0 &&
+        cfg.tweakEnabled &&
+        cfg.enableStealthMode &&
+        namelen >= 4 &&
+        name[0] == CTL_KERN &&
+        name[1] == KERN_PROC &&
+        name[2] == KERN_PROC_PID &&
+        name[3] == getpid() &&
+        oldp != NULL &&
+        oldlenp != NULL &&
+        *oldlenp >= sizeof(struct kinfo_proc)) {
+        struct kinfo_proc *info = (struct kinfo_proc *)oldp;
+        info->kp_proc.p_flag &= ~P_TRACED;
+    }
     PTLeaveHookGuard();
     return ret;
 }
@@ -490,6 +508,14 @@ static id pt_shift_date(id value, PTConfig *cfg) {
 
 static int (*orig_stat)(const char *, struct stat *) = NULL;
 static int hook_stat(const char *path, struct stat *buf) {
+    if (path && PTEnterHookGuard()) {
+        if (PTShouldHideMobileProvisionPath(path)) {
+            PTLeaveHookGuard();
+            errno = ENOENT;
+            return -1;
+        }
+        PTLeaveHookGuard();
+    }
     int ret = orig_stat(path, buf);
     if (ret == 0 && buf && !pt_reading_attributes && PTEnterHookGuard()) {
         PTConfig *cfg = [PTConfig sharedConfig];
@@ -503,7 +529,36 @@ static int hook_stat(const char *path, struct stat *buf) {
 
 static int (*orig_lstat)(const char *, struct stat *) = NULL;
 static int hook_lstat(const char *path, struct stat *buf) {
+    if (path && PTEnterHookGuard()) {
+        if (PTShouldHideMobileProvisionPath(path)) {
+            PTLeaveHookGuard();
+            errno = ENOENT;
+            return -1;
+        }
+        PTLeaveHookGuard();
+    }
     int ret = orig_lstat(path, buf);
+    if (ret == 0 && buf && !pt_reading_attributes && PTEnterHookGuard()) {
+        PTConfig *cfg = [PTConfig sharedConfig];
+        if (pt_should_spoof_timestamp_for_cpath(path, cfg)) {
+            pt_apply_spoofed_stat_times(buf, cfg.fileTimestampEpoch);
+        }
+        PTLeaveHookGuard();
+    }
+    return ret;
+}
+
+static int (*orig_fstatat)(int, const char *, struct stat *, int) = NULL;
+static int hook_fstatat(int dirfd, const char *path, struct stat *buf, int flag) {
+    if (path && PTEnterHookGuard()) {
+        if (PTShouldHideMobileProvisionPath(path)) {
+            PTLeaveHookGuard();
+            errno = ENOENT;
+            return -1;
+        }
+        PTLeaveHookGuard();
+    }
+    int ret = orig_fstatat(dirfd, path, buf, flag);
     if (ret == 0 && buf && !pt_reading_attributes && PTEnterHookGuard()) {
         PTConfig *cfg = [PTConfig sharedConfig];
         if (pt_should_spoof_timestamp_for_cpath(path, cfg)) {
@@ -800,6 +855,12 @@ static NSDictionary *hook_NSFM_attributesOfFileSystem(id self, SEL _cmd, NSStrin
 
 static IMP orig_NSFM_attributesOfItem = NULL;
 static NSDictionary *hook_NSFM_attributesOfItem(id self, SEL _cmd, NSString *path, NSError **error) {
+    if (PTShouldHideMobileProvisionNSString(path)) {
+        if (error) {
+            *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileReadNoSuchFileError userInfo:nil];
+        }
+        return nil;
+    }
     NSDictionary *orig;
     PT_NATIVE_READ(orig, ((NSDictionary *(*)(id, SEL, NSString *, NSError **))orig_NSFM_attributesOfItem)(self, _cmd, path, error));
     PTConfig *cfg = [PTConfig sharedConfig];
@@ -907,6 +968,9 @@ static NSDictionary *hook_NSDict_dictWithContentsOfURL(id self, SEL _cmd, NSURL 
 
 static IMP orig_NSData_dataWithContentsOfFile = NULL;
 static NSData *hook_NSData_dataWithContentsOfFile(id self, SEL _cmd, NSString *path) {
+    if (PTShouldHideMobileProvisionNSString(path)) {
+        return nil;
+    }
     NSData *orig = ((NSData *(*)(id, SEL, NSString *))orig_NSData_dataWithContentsOfFile)(self, _cmd, path);
     PTConfig *cfg = [PTConfig sharedConfig];
     if (cfg.tweakEnabled && (cfg.spoofIOSVersion || cfg.spoofBuildNumber) && pt_is_system_version_plist(path)) {
@@ -936,6 +1000,7 @@ void PTInstallDeviceAndOSHooks(void) {
     PTRebindSymbol("fstatvfs", (void *)&fstatvfs, (void *)&hook_fstatvfs, (void **)&orig_fstatvfs);
     PTRebindSymbol("stat", (void *)&stat, (void *)&hook_stat, (void **)&orig_stat);
     PTRebindSymbol("lstat", (void *)&lstat, (void *)&hook_lstat, (void **)&orig_lstat);
+    PTRebindSymbol("fstatat", (void *)&fstatat, (void *)&hook_fstatat, (void **)&orig_fstatat);
     PTRebindSymbol("fstat", (void *)&fstat, (void *)&hook_fstat, (void **)&orig_fstat);
 
     void *availMemSym = dlsym(RTLD_DEFAULT, "os_proc_available_memory");

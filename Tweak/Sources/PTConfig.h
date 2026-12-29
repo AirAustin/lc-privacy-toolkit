@@ -277,6 +277,10 @@ typedef NS_ENUM(NSInteger, PTUILanguage) {
 - (BOOL)saveToContainerDisk:(NSError * _Nullable * _Nullable)error;
 - (void)resetToDefaults;
 
+/// Włącza tryb Natural Stealth: prawdziwy sprzęt/iOS bez spoofingu + aktywne ukrywanie LC i odłączone okno PT
+- (void)applyNaturalStealthPreset;
+- (BOOL)isNaturalStealthPresetActive;
+
 /// Generuje nowy losowy, wewnętrznie spójny profil urządzenia i identyfikatorów
 - (nullable PTConfig *)randomizedProfile;
 /// Podmienia kompletny profil dopiero po udanym zapisie na dysk.

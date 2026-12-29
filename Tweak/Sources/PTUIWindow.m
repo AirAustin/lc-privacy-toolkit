@@ -4,6 +4,9 @@
 #import "PTHookEngine.h"
 #import "PTHooks.h"
 #import "PTSettingsViewController.h"
+#import <objc/runtime.h>
+
+static const void *kPTThreeFingerGestureKey = &kPTThreeFingerGestureKey;
 
 @interface PTPassthroughWindow : UIWindow
 @property (nonatomic, weak) UIView *interactiveBadge;
@@ -40,9 +43,10 @@ static void hook_UIWindow_motionEnded(UIWindow *self, SEL _cmd, UIEventSubtype m
     }
 }
 
-@interface PTUIController ()
+@interface PTUIController () <UIAdaptivePresentationControllerDelegate>
 @property (nonatomic, strong, nullable) PTPassthroughWindow *overlayWindow;
 @property (nonatomic, strong, nullable) UIButton *floatingButton;
+@property (nonatomic, weak, nullable) UIWindow *pendingPreviousKeyWindow;
 @property (nonatomic, assign) BOOL isPresentingModal;
 @end
 
@@ -76,7 +80,7 @@ static void hook_UIWindow_motionEnded(UIWindow *self, SEL _cmd, UIEventSubtype m
                                                    object:nil];
 
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [self ensureOverlayWindowAttached];
+            [self syncOverlayAndGestures];
         });
     });
 }
@@ -97,36 +101,59 @@ static void hook_UIWindow_motionEnded(UIWindow *self, SEL _cmd, UIEventSubtype m
     return nil;
 }
 
+- (nullable UIWindow *)currentAppKeyWindow {
+    UIWindowScene *scene = [self activeWindowScene];
+    NSArray<UIWindow *> *windows = scene ? scene.windows : [UIApplication sharedApplication].windows;
+    for (UIWindow *win in windows) {
+        if (win == self.overlayWindow || [win isKindOfClass:[PTPassthroughWindow class]]) continue;
+        if (win.isKeyWindow && !win.hidden) return win;
+    }
+    for (UIWindow *win in windows) {
+        if (win == self.overlayWindow || [win isKindOfClass:[PTPassthroughWindow class]]) continue;
+        if (!win.hidden) return win;
+    }
+    return nil;
+}
+
 - (void)configChanged:(NSNotification *)note {
-    [self refreshFloatingButtonVisibility];
+    (void)note;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self refreshFloatingButtonVisibility];
+    });
 }
 
 - (void)handleSceneOrWindowActivation:(NSNotification *)note {
+    (void)note;
     dispatch_async(dispatch_get_main_queue(), ^{
-        [self ensureOverlayWindowAttached];
+        [self syncOverlayAndGestures];
     });
+}
+
+- (void)syncOverlayAndGestures {
+    [self attachThreeFingerGestureToAppWindows];
+    PTConfig *cfg = [PTConfig sharedConfig];
+    if (cfg.showFloatingButton || self.isPresentingModal || self.overlayWindow.rootViewController.presentedViewController != nil) {
+        [self ensureOverlayWindowAttached];
+    } else {
+        [self detachOverlayWindowIfUnused];
+    }
 }
 
 - (void)attachThreeFingerGestureToAppWindows {
     UIWindowScene *scene = [self activeWindowScene];
     NSArray<UIWindow *> *windows = scene ? scene.windows : [UIApplication sharedApplication].windows;
     for (UIWindow *win in windows) {
-        if (win == self.overlayWindow) continue;
-        BOOL hasGesture = NO;
-        for (UIGestureRecognizer *gr in win.gestureRecognizers) {
-            if ([gr.name isEqualToString:@"PTThreeFingerDoubleTap"]) {
-                hasGesture = YES;
-                break;
-            }
-        }
-        if (!hasGesture) {
-            UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleThreeFingerTap:)];
-            tap.numberOfTouchesRequired = 3;
-            tap.numberOfTapsRequired = 2;
-            tap.cancelsTouchesInView = NO;
-            tap.name = @"PTThreeFingerDoubleTap";
-            [win addGestureRecognizer:tap];
-        }
+        if (win == self.overlayWindow || [win isKindOfClass:[PTPassthroughWindow class]]) continue;
+        if (objc_getAssociatedObject(win, kPTThreeFingerGestureKey) != nil) continue;
+
+        UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleThreeFingerTap:)];
+        tap.numberOfTouchesRequired = 3;
+        tap.numberOfTapsRequired = 2;
+        tap.cancelsTouchesInView = NO;
+        tap.delaysTouchesBegan = NO;
+        tap.delaysTouchesEnded = NO;
+        [win addGestureRecognizer:tap];
+        objc_setAssociatedObject(win, kPTThreeFingerGestureKey, tap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 }
 
@@ -189,14 +216,45 @@ static void hook_UIWindow_motionEnded(UIWindow *self, SEL _cmd, UIEventSubtype m
         self.overlayWindow.windowScene = scene;
     }
 
-    [self refreshFloatingButtonVisibility];
+    [self updateBadgeStyle];
     [self attachThreeFingerGestureToAppWindows];
+}
+
+- (void)updateBadgeStyle {
+    if (!self.floatingButton) return;
+    PTConfig *cfg = [PTConfig sharedConfig];
+    self.floatingButton.hidden = !cfg.showFloatingButton;
+    PTStyleBadge(self.floatingButton, cfg.tweakEnabled);
+}
+
+- (void)detachOverlayWindowIfUnused {
+    if (!self.overlayWindow) return;
+    PTConfig *cfg = [PTConfig sharedConfig];
+    if (cfg.showFloatingButton) return;
+    if (self.isPresentingModal || self.overlayWindow.rootViewController.presentedViewController != nil) {
+        return;
+    }
+
+    PTPassthroughWindow *win = self.overlayWindow;
+    self.overlayWindow = nil;
+    self.floatingButton = nil;
+
+    [win resignKeyWindow];
+    win.interactiveBadge = nil;
+    win.hidden = YES;
+    win.rootViewController = nil;
+    // Kluczowe na iOS 13+: odłączenie windowScene usuwa okno z UIWindowScene.windows
+    win.windowScene = nil;
 }
 
 - (void)refreshFloatingButtonVisibility {
     PTConfig *cfg = [PTConfig sharedConfig];
-    self.floatingButton.hidden = !cfg.showFloatingButton;
-    PTStyleBadge(self.floatingButton, cfg.tweakEnabled);
+    if (cfg.showFloatingButton) {
+        [self ensureOverlayWindowAttached];
+    } else {
+        [self updateBadgeStyle];
+        [self detachOverlayWindowIfUnused];
+    }
 }
 
 - (void)handleButtonPan:(UIPanGestureRecognizer *)pan {
@@ -224,18 +282,46 @@ static void hook_UIWindow_motionEnded(UIWindow *self, SEL _cmd, UIEventSubtype m
 }
 
 - (void)presentSettingsUI {
+    UIWindow *previousKey = [self currentAppKeyWindow];
     [self ensureOverlayWindowAttached];
     UIViewController *root = self.overlayWindow.rootViewController;
     if (!root || root.presentedViewController != nil) {
         return;
     }
 
+    self.isPresentingModal = YES;
+    self.pendingPreviousKeyWindow = previousKey;
+
     PTSettingsViewController *settingsVC = [[PTSettingsViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
-    settingsVC.previousKeyWindow = self.overlayWindow.windowScene.keyWindow;
+    settingsVC.previousKeyWindow = previousKey;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:settingsVC];
     PTStyleNavigation(nav);
     nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    nav.presentationController.delegate = self;
     [root presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController {
+    (void)presentationController;
+    [[PTConfig sharedConfig] saveToContainerDisk:nil];
+    UIWindow *prev = self.pendingPreviousKeyWindow;
+    [self handleSettingsDidDismissWithPreviousKeyWindow:prev];
+}
+
+- (void)handleSettingsDidDismissWithPreviousKeyWindow:(nullable UIWindow *)previousKeyWindow {
+    self.isPresentingModal = NO;
+    UIWindow *overlayWin = self.overlayWindow;
+    UIWindow *targetKey = previousKeyWindow ?: self.pendingPreviousKeyWindow;
+    self.pendingPreviousKeyWindow = nil;
+
+    if (overlayWin && targetKey && targetKey != overlayWin && !targetKey.hidden) {
+        UIWindowScene *scene = overlayWin.windowScene ?: targetKey.windowScene;
+        if (scene && targetKey.windowScene == scene &&
+            (!scene.keyWindow || scene.keyWindow == overlayWin)) {
+            [targetKey makeKeyWindow];
+        }
+    }
+    [self detachOverlayWindowIfUnused];
 }
 
 @end
