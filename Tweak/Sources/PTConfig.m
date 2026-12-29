@@ -539,10 +539,8 @@ static NSTimeInterval pt_raw_monotonic_seconds(void) {
 - (NSString *)profileSummary {
     if ([self isNaturalStealthPresetActive]) {
         return PTLCfg(self,
-                      @"Natural Stealth · Real Device Hardware & OS
-LC dyld/env/P_TRACED/mobileprovision hidden",
-                      @"Natural Stealth · Prawdziwy sprzęt i iOS
-Ukryte LC dyld/env/P_TRACED/mobileprovision");
+                      @"Natural Stealth · Real Device Hardware & OS\nLC dyld/env/P_TRACED/mobileprovision hidden",
+                      @"Natural Stealth · Prawdziwy sprzęt i iOS\nUkryte LC dyld/env/P_TRACED/mobileprovision");
     }
     const PTDevice *d = pt_device_for_machine(_deviceMachine.UTF8String);
     return [NSString stringWithFormat:@"%@ · iOS %@ (%@) · %llu GB\n%.0f × %.0f px · %ld Hz · %@ · %@",
