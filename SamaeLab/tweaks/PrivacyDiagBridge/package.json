@@ -1,0 +1,21 @@
+{
+  "id": "com.privacytoolkit.diagnostic.labbridge",
+  "name": "PrivacyDiag Lab Bridge",
+  "version": "1.0",
+  "author": "AirAustin",
+  "section": "Diagnostic lab",
+  "app": "com.privacytoolkit.diagnostic",
+  "description": "Verify the Samae bridge against PrivacyDiag, compare display and locale reads with optional test expectations, and check whether a baseline exists. Read-only.",
+  "prefs": [
+    {"kind":"note","title":"Only the PrivacyDiag lab app is supported. Expected values are comparison inputs; they do not change iOS or the app's API results."},
+    {"key":"display","kind":"switch","title":"Read screen geometry","default":true},
+    {"key":"locale","kind":"switch","title":"Read region and time zone","default":true},
+    {"key":"baseline","kind":"switch","title":"Check saved baseline exists","default":true},
+    {"key":"expectedWidth","kind":"text","title":"Expected logical width (optional)","default":""},
+    {"key":"expectedHeight","kind":"text","title":"Expected logical height (optional)","default":""},
+    {"key":"expectedScale","kind":"text","title":"Expected scale (optional)","default":""},
+    {"key":"expectedSystem","kind":"text","title":"Expected iOS version (optional)","default":""},
+    {"key":"expectedLocale","kind":"text","title":"Expected locale (optional)","default":""},
+    {"kind":"note","title":"Results appear in the Samae Native log. No app data or personal identifiers are included."}
+  ]
+}

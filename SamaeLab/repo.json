@@ -1,0 +1,74 @@
+{
+ "name": "PrivacyDiag Lab",
+ "description": "Read-only compatibility checks for the PrivacyDiagnostic test app. No identity changes, interception, or protected data extraction.",
+ "packages": [
+  {
+   "id": "com.privacytoolkit.diagnostic.labbridge",
+   "name": "PrivacyDiag Lab Bridge",
+   "version": "1.0",
+   "author": "AirAustin",
+   "description": "Verify the Samae bridge against PrivacyDiag, compare display and locale reads with optional test expectations, and check whether a baseline exists. Read-only.",
+   "section": "Diagnostic lab",
+   "app": "com.privacytoolkit.diagnostic",
+   "prefs": [
+    {
+     "kind": "note",
+     "title": "Only the PrivacyDiag lab app is supported. Expected values are comparison inputs; they do not change iOS or the app's API results."
+    },
+    {
+     "key": "display",
+     "kind": "switch",
+     "title": "Read screen geometry",
+     "default": true
+    },
+    {
+     "key": "locale",
+     "kind": "switch",
+     "title": "Read region and time zone",
+     "default": true
+    },
+    {
+     "key": "baseline",
+     "kind": "switch",
+     "title": "Check saved baseline exists",
+     "default": true
+    },
+    {
+     "key": "expectedWidth",
+     "kind": "text",
+     "title": "Expected logical width (optional)",
+     "default": ""
+    },
+    {
+     "key": "expectedHeight",
+     "kind": "text",
+     "title": "Expected logical height (optional)",
+     "default": ""
+    },
+    {
+     "key": "expectedScale",
+     "kind": "text",
+     "title": "Expected scale (optional)",
+     "default": ""
+    },
+    {
+     "key": "expectedSystem",
+     "kind": "text",
+     "title": "Expected iOS version (optional)",
+     "default": ""
+    },
+    {
+     "key": "expectedLocale",
+     "kind": "text",
+     "title": "Expected locale (optional)",
+     "default": ""
+    },
+    {
+     "kind": "note",
+     "title": "Results appear in the Samae Native log. No app data or personal identifiers are included."
+    }
+   ],
+   "script": "/*\n * PrivacyDiag Lab Bridge: read-only, diagnostic-app-only compatibility checks.\n * No global method replacement, profile spoofing, storage interception,\n * persistent writes, or arbitrary target selection.\n */\n(function () {\n  const TARGET = \"com.privacytoolkit.diagnostic\";\n  const TAG = \"[PrivacyDiag Lab]\";\n  let enabled = true;\n  function line(message) { log(TAG + \" \" + message); }\n  function safe(label, fn) {\n    try { return fn(); }\n    catch (_) { line(label + \": unavailable\"); return null; }\n  }\n  function prefValue(key, fallback) {\n    const value = pref(key);\n    return value == null ? fallback : value;\n  }\n  function finite(value) {\n    if (typeof value !== \"number\" || !Number.isFinite(value)) return null;\n    return value;\n  }\n  function rect(value) {\n    if (!Array.isArray(value) || value.length !== 4) return null;\n    const numbers = value.map(finite);\n    return numbers.every(v => v !== null) ? numbers : null;\n  }\n  function text(value) {\n    return typeof value === \"string\" && value.length && value.length <= 96 ? value : null;\n  }\n  function out(name, value) {\n    if (value !== null && value !== undefined) line(name + \": \" + value);\n  }\n  function compareNumber(name, actual, setting) {\n    const expected = String(prefValue(setting, \"\")).trim();\n    if (!expected) return;\n    const n = Number(expected);\n    if (!Number.isFinite(n) || n <= 0) { line(name + \" expectation: invalid\"); return; }\n    if (actual === null) { line(name + \" expectation: unavailable\"); return; }\n    line(name + \" expectation: \" + (Math.abs(actual - n) < 0.001 ? \"PASS\" : \"DIFFERENT\"));\n  }\n  function compareText(name, actual, setting) {\n    const expected = String(prefValue(setting, \"\")).trim();\n    if (!expected) return;\n    line(name + \" expectation: \" + (actual === null ? \"unavailable\" : actual === expected ? \"PASS\" : \"DIFFERENT\"));\n  }\n  function inLab() {\n    return safe(\"App verification\", () => {\n      const Bundle = cls(\"NSBundle\");\n      if (!Bundle || Bundle.mainBundle().bundleIdentifier() !== TARGET) return false;\n      return !!cls(\"PDDashboardViewController\") && !!cls(\"PDCollector\");\n    }) === true;\n  }\n  function report() {\n    if (!enabled) return;\n    if (!inLab()) { line(\"Stopped: target is not the verified PrivacyDiag lab app.\"); return; }\n    line(\"Bridge verified; read-only checks started.\");\n    const system = safe(\"iOS\", () => text(cls(\"UIDevice\").currentDevice().systemVersion()));\n    out(\"iOS\", system);\n    compareText(\"iOS\", system, \"expectedSystem\");\n    if (prefValue(\"display\", true)) {\n      const screen = safe(\"Screen\", () => cls(\"UIScreen\").mainScreen());\n      if (screen) {\n        const bounds = safe(\"Logical bounds\", () => rect(screen.bounds()));\n        const pixels = safe(\"Native bounds\", () => rect(screen.nativeBounds()));\n        const scale = safe(\"Scale\", () => finite(screen.scale()));\n        const hz = safe(\"Maximum FPS\", () => finite(screen.maximumFramesPerSecond()));\n        if (bounds) out(\"Logical screen\", bounds[2] + \" x \" + bounds[3] + \" pt\");\n        if (pixels) out(\"Native screen\", pixels[2] + \" x \" + pixels[3] + \" px\");\n        out(\"Scale\", scale);\n        out(\"Maximum FPS\", hz);\n        compareNumber(\"Width\", bounds ? bounds[2] : null, \"expectedWidth\");\n        compareNumber(\"Height\", bounds ? bounds[3] : null, \"expectedHeight\");\n        compareNumber(\"Scale\", scale, \"expectedScale\");\n      }\n    }\n    if (prefValue(\"locale\", true)) {\n      const region = safe(\"Locale\", () => text(cls(\"NSLocale\").currentLocale().localeIdentifier()));\n      const zone = safe(\"Time zone\", () => text(cls(\"NSTimeZone\").localTimeZone().name()));\n      out(\"Locale\", region);\n      out(\"Time zone\", zone);\n      compareText(\"Locale\", region, \"expectedLocale\");\n    }\n    if (prefValue(\"baseline\", true)) {\n      const exists = safe(\"Baseline\", () => {\n        const Snapshot = cls(\"PDSnapshot\");\n        if (!Snapshot) return null;\n        return !!Snapshot.loadSavedBaseline();\n      });\n      if (exists !== null) line(\"Saved PrivacyDiag baseline: \" + (exists ? \"present\" : \"not saved\"));\n    }\n    line(\"Read-only checks finished.\");\n  }\n  report();\n  onPrefs(report);\n  onSwitch(on => { enabled = !!on; if (enabled) report(); });\n})();\n"
+  }
+ ]
+}

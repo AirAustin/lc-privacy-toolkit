@@ -1,0 +1,4 @@
+{
+  "name": "PrivacyDiag Lab",
+  "description": "Read-only compatibility checks for the PrivacyDiagnostic test app. No identity changes, interception, or protected data extraction."
+}
